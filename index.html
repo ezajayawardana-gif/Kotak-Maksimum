@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kotak Volume Maksimum dari Kertas</title>
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #ffffff; --teks: #1a1a1a; --garis: #999999; --abu: #eeeeee; --biru: #1a4fa0; --merah: #b00020;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1b1b; --teks: #e6e6e6; --garis: #777777; --abu: #2c2c2c; --biru: #7fb0ff; --merah: #ff7a8c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1b1b; --teks: #e6e6e6; --garis: #777777; --abu: #2c2c2c; --biru: #7fb0ff; --merah: #ff7a8c;
+  color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body { background: var(--bg); color: var(--teks); font-family: Verdana, Arial, sans-serif; font-size: 15px; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 12px; }
+h1 { font-size: 20px; margin: 8px 0; }
+h2 { font-size: 16px; margin: 22px 0 6px; border-bottom: 1px solid var(--garis); }
+input { font-size: 15px; padding: 4px; width: 80px; background: var(--bg); color: var(--teks); border: 1px solid var(--garis); }
+button { font-size: 15px; padding: 4px 10px; cursor: pointer; }
+table { border-collapse: collapse; }
+td, th { border: 1px solid var(--garis); padding: 3px 8px; text-align: right; }
+th { background: var(--abu); }
+tr.maks td { font-weight: bold; color: var(--biru); }
+.geser { overflow-x: auto; }
+pre { background: var(--abu); padding: 8px; overflow-x: auto; margin: 6px 0; }
+canvas { width: 100%; max-width: 640px; border: 1px solid var(--garis); }
+.err { color: var(--merah); }
+small { color: var(--garis); }
+</style>
+</head>
+<body>
+
+<h1>Kotak Tanpa Tutup dengan Volume Maksimum</h1>
+<p>Dari selembar kertas, keempat pojoknya dipotong persegi sisi x, lalu dilipat jadi kotak. Berapa x supaya volumenya paling besar? Dicari dengan turunan.</p>
+
+<h2>1. Ukuran kertas</h2>
+<p>
+Panjang (cm): <input id="inP" value="29,7">
+Lebar (cm): <input id="inL" value="21">
+<button onclick="hitung()">Hitung</button>
+<button onclick="isi(29.7,21)">A4</button>
+<button onclick="isi(42,29.7)">A3</button>
+<button onclick="isi(21,14.8)">A5</button>
+</p>
+<p id="pesan" class="err"></p>
+
+<div id="hasil" hidden>
+
+<h2>2. Fungsi volume</h2>
+<pre id="langkah1"></pre>
+
+<h2>3. Turunan dan titik stasioner</h2>
+<pre id="langkah2"></pre>
+
+<h2>4. Memilih x yang masuk akal</h2>
+<pre id="langkah3"></pre>
+
+<h2>5. Uji turunan kedua</h2>
+<pre id="langkah4"></pre>
+
+<h2>6. Tabel volume untuk beberapa nilai x</h2>
+<div class="geser"><table id="tabel"></table></div>
+<p><small>Baris tebal = volume terbesar di antara nilai yang dicoba.</small></p>
+
+<h2>7. Grafik V(x)</h2>
+<canvas id="grafik" width="640" height="320"></canvas>
+<p><small>Garis biru = V(x). Titik merah = x optimal. Garis putus-putus = x pembanding (kalau sudah diisi).</small></p>
+
+<h2>8. Uji coba x pembanding</h2>
+<p>
+Coba potongan x (cm): <input id="inX" value="2">
+<button onclick="uji()">Bandingkan</button>
+</p>
+<p id="hasilUji"></p>
+
+<div id="kotakUnduh">
+<h2>9. Simpan hasil</h2>
+<p><button onclick="unduh()">Unduh hasil (.txt)</button> <span id="pesanUnduh"></span></p>
+</div>
+
+</div>
+
+<h2>10. Bandingkan dua ukuran kertas</h2>
+<table>
+<tr><th></th><th>Kertas 1</th><th>Kertas 2</th></tr>
+<tr><td>Panjang (cm)</td><td><input id="bP1" value="29,7"></td><td><input id="bP2" value="42"></td></tr>
+<tr><td>Lebar (cm)</td><td><input id="bL1" value="21"></td><td><input id="bL2" value="29,7"></td></tr>
+</table>
+<p><button onclick="bandingkan()">Bandingkan</button> <span id="pesanBanding" class="err"></span></p>
+<div class="geser"><table id="tabelBanding"></table></div>
+<p id="kesimpulan"></p>
+
+<script>
+// ---------- fungsi bantu ----------
+function el(id) { return document.getElementById(id); }
+
+// baca angka, boleh pakai koma (29,7) atau titik (29.7)
+function baca(teks) {
+  return parseFloat(String(teks).replace(",", "."));
+}
+
+// tampilkan angka dengan koma desimal ala Indonesia
+function tampil(n, desimal) {
+  if (desimal === undefined) desimal = 2;
+  return n.toLocaleString("id-ID", { minimumFractionDigits: desimal, maximumFractionDigits: desimal });
+}
+
+// V(x) = (P - 2x)(L - 2x)(x)
+function volume(x, P, L) {
+  return (P - 2 * x) * (L - 2 * x) * x;
+}
+
+// ---------- data yang dipakai bersama ----------
+var data = { P: 0, L: 0, batas: 0, xopt: 0, vmaks: 0, xuji: null };
+
+function isi(p, l) {
+  el("inP").value = String(p).replace(".", ",");
+  el("inL").value = String(l).replace(".", ",");
+  hitung();
+}
+
+// ---------- perhitungan utama ----------
+function hitung() {
+  var P = baca(el("inP").value);
+  var L = baca(el("inL").value);
+  el("pesan").textContent = "";
+
+  if (isNaN(P) || isNaN(L) || P <= 0 || L <= 0) {
+    el("pesan").textContent = "Panjang dan lebar harus berupa angka lebih dari 0.";
+    el("hasil").hidden = true;
+    return;
+  }
+
+  // supaya P selalu sisi yang lebih panjang
+  if (L > P) { var tmp = P; P = L; L = tmp; }
+
+  var jumlah = P + L;
+  var kali = P * L;
+  var batas = L / 2; // x harus lebih kecil dari setengah sisi terpendek
+
+  // V(x) = 4x^3 - 2(P+L)x^2 + PLx
+  // V'(x) = 12x^2 - 4(P+L)x + PL
+  var a = 12;
+  var b = -4 * jumlah;
+  var c = kali;
+  var D = b * b - 4 * a * c;
+  var akar = Math.sqrt(D);
+  var x1 = (-b + akar) / (2 * a);
+  var x2 = (-b - akar) / (2 * a);
+
+  // pilih akar yang 0 < x < L/2
+  var xopt, xbuang;
+  if (x2 > 0 && x2 < batas) { xopt = x2; xbuang = x1; }
+  else { xopt = x1; xbuang = x2; }
+
+  var vmaks = volume(xopt, P, L);
+  var v2 = 24 * xopt - 4 * jumlah; // V''(x)
+
+  data.P = P; data.L = L; data.batas = batas; data.xopt = xopt; data.vmaks = vmaks;
+
+  // --- langkah 2: fungsi volume
+  el("langkah1").textContent =
+    "p = " + tampil(P, 1) + " - 2x\n" +
+    "l = " + tampil(L, 1) + " - 2x\n" +
+    "t = x\n\n" +
+    "V(x) = (" + tampil(P, 1) + " - 2x)(" + tampil(L, 1) + " - 2x)(x)\n" +
+    "     = 4x^3 - " + tampil(2 * jumlah, 1) + "x^2 + " + tampil(kali, 1) + "x";
+
+  // --- langkah 3: turunan
+  el("langkah2").textContent =
+    "V'(x) = 12x^2 - " + tampil(4 * jumlah, 1) + "x + " + tampil(kali, 1) + "\n" +
+    "V'(x) = 0  ->  a = 12, b = " + tampil(b, 1) + ", c = " + tampil(c, 1) + "\n\n" +
+    "D = b^2 - 4ac\n" +
+    "  = (" + tampil(b, 1) + ")^2 - 4(12)(" + tampil(c, 1) + ")\n" +
+    "  = " + tampil(b * b) + " - " + tampil(4 * a * c) + "\n" +
+    "  = " + tampil(D) + "\n" +
+    "akar D = " + tampil(akar) + "\n\n" +
+    "x1 = (" + tampil(-b, 1) + " + " + tampil(akar) + ") / 24 = " + tampil(x1) + " cm\n" +
+    "x2 = (" + tampil(-b, 1) + " - " + tampil(akar) + ") / 24 = " + tampil(x2) + " cm";
+
+  // --- langkah 4: pilih akar
+  var teks3 = "Syarat: 0 < x < " + tampil(batas, 2) + " cm (setengah sisi terpendek)\n\n";
+  teks3 += "x = " + tampil(xbuang) + " cm  -> " + (xbuang > 0 && xbuang < batas ? "masuk" : "TIDAK masuk, di luar batas") + "\n";
+  teks3 += "x = " + tampil(xopt) + " cm  -> dipakai\n\n";
+  var xbulat = Math.round(xopt);
+  if (xbulat > 0 && xbulat < batas) {
+    teks3 += "Dibulatkan supaya gampang diukur: x = " + xbulat + " cm\n";
+    teks3 += "Volume (x bulat) = " + tampil(volume(xbulat, P, L)) + " cm^3\n";
+  }
+  teks3 += "Volume (x tepat)  = " + tampil(vmaks) + " cm^3\n\n";
+  teks3 += "Ukuran kotak: p = " + tampil(P - 2 * xopt) + " cm, l = " + tampil(L - 2 * xopt) + " cm, t = " + tampil(xopt) + " cm";
+  el("langkah3").textContent = teks3;
+
+  // --- langkah 5: turunan kedua
+  el("langkah4").textContent =
+    "V''(x) = 24x - " + tampil(4 * jumlah, 1) + "\n" +
+    "V''(" + tampil(xopt) + ") = " + tampil(v2) + "\n" +
+    (v2 < 0 ? "Hasilnya negatif, jadi x ini memang titik maksimum." : "Hasilnya tidak negatif, berarti bukan maksimum.");
+
+  buatTabel();
+  data.xuji = null;
+  el("hasilUji").textContent = "";
+  el("hasil").hidden = false;
+  gambar();
+}
+
+// ---------- tabel ----------
+function buatTabel() {
+  var P = data.P, L = data.L;
+  var maxInt = Math.ceil(data.batas) - 1; // x bulat yang masih < L/2
+  var baris = [];
+  for (var x = 1; x <= maxInt; x++) {
+    baris.push({ x: x, v: volume(x, P, L), tepat: false });
+  }
+  baris.push({ x: data.xopt, v: data.vmaks, tepat: true });
+  baris.sort(function (m, n) { return m.x - n.x; });
+
+  var terbesar = 0;
+  for (var i = 0; i < baris.length; i++) {
+    if (baris[i].v > baris[terbesar].v) terbesar = i;
+  }
+
+  var html = "<tr><th>x (cm)</th><th>p (cm)</th><th>l (cm)</th><th>V (cm³)</th></tr>";
+  for (var j = 0; j < baris.length; j++) {
+    var r = baris[j];
+    html += "<tr" + (j === terbesar ? ' class="maks"' : "") + ">" +
+      "<td>" + tampil(r.x) + (r.tepat ? " (x tepat)" : "") + "</td>" +
+      "<td>" + tampil(P - 2 * r.x) + "</td>" +
+      "<td>" + tampil(L - 2 * r.x) + "</td>" +
+      "<td>" + tampil(r.v) + "</td></tr>";
+  }
+  el("tabel").innerHTML = html;
+}
+
+// ---------- uji x pembanding ----------
+function uji() {
+  var x = baca(el("inX").value);
+  var out = el("hasilUji");
+  if (isNaN(x) || x <= 0 || x >= data.batas) {
+    out.className = "err";
+    out.textContent = "x harus lebih dari 0 dan kurang dari " + tampil(data.batas) + " cm.";
+    return;
+  }
+  out.className = "";
+  var v = volume(x, data.P, data.L);
+  var selisih = data.vmaks - v;
+  var persen = selisih / data.vmaks * 100;
+  data.xuji = x;
+  out.innerHTML =
+    "Ukuran: p = " + tampil(data.P - 2 * x) + " cm, l = " + tampil(data.L - 2 * x) + " cm, t = " + tampil(x) + " cm<br>" +
+    "Volume x = " + tampil(x) + " cm: <b>" + tampil(v) + " cm³</b><br>" +
+    "Volume maksimum: " + tampil(data.vmaks) + " cm³<br>" +
+    "Kurang " + tampil(selisih) + " cm³ (" + tampil(persen, 1) + "% lebih kecil). " +
+    (selisih > 0.005 ? "Jadi beras dari kotak optimal akan meluap kalau dituang ke kotak ini." : "");
+  gambar();
+}
+
+// ---------- grafik di canvas ----------
+function gambar() {
+  var cv = el("grafik");
+  var g = cv.getContext("2d");
+  var css = getComputedStyle(document.documentElement);
+  var warnaTeks = css.getPropertyValue("--teks").trim();
+  var warnaGaris = css.getPropertyValue("--garis").trim();
+  var warnaBiru = css.getPropertyValue("--biru").trim();
+  var warnaMerah = css.getPropertyValue("--merah").trim();
+
+  var W = cv.width, H = cv.height;
+  var kiri = 60, kanan = 15, atas = 15, bawah = 35;
+  g.clearRect(0, 0, W, H);
+
+  var xmax = data.batas;
+  var ymax = data.vmaks * 1.15;
+
+  function px(x) { return kiri + x / xmax * (W - kiri - kanan); }
+  function py(y) { return H - bawah - y / ymax * (H - atas - bawah); }
+
+  // sumbu
+  g.strokeStyle = warnaGaris; g.fillStyle = warnaTeks; g.lineWidth = 1;
+  g.font = "11px Verdana, Arial, sans-serif";
+  g.beginPath(); g.moveTo(kiri, atas); g.lineTo(kiri, H - bawah); g.lineTo(W - kanan, H - bawah); g.stroke();
+
+  // label sumbu x
+  g.textAlign = "center";
+  var langkahX = xmax > 15 ? 5 : (xmax > 6 ? 2 : 1);
+  for (var x = 0; x <= xmax; x += langkahX) {
+    g.fillText(String(x), px(x), H - bawah + 14);
+    g.beginPath(); g.moveTo(px(x), H - bawah); g.lineTo(px(x), H - bawah + 4); g.stroke();
+  }
+  g.fillText("x (cm)", (W + kiri) / 2, H - 5);
+
+  // label sumbu y
+  g.textAlign = "right";
+  for (var i = 0; i <= 4; i++) {
+    var y = ymax * i / 4;
+    g.fillText(tampil(y, 0), kiri - 5, py(y) + 4);
+    g.beginPath(); g.moveTo(kiri - 3, py(y)); g.lineTo(kiri, py(y)); g.stroke();
+  }
+
+  // kurva V(x)
+  g.strokeStyle = warnaBiru; g.lineWidth = 2;
+  g.beginPath();
+  var langkah = xmax / 200;
+  for (var t = 0; t <= xmax + 1e-9; t += langkah) {
+    var v = volume(t, data.P, data.L);
+    if (t === 0) g.moveTo(px(t), py(v)); else g.lineTo(px(t), py(v));
+  }
+  g.stroke();
+
+  // x pembanding
+  if (data.xuji !== null) {
+    g.strokeStyle = warnaTeks; g.lineWidth = 1; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(px(data.xuji), H - bawah); g.lineTo(px(data.xuji), py(volume(data.xuji, data.P, data.L))); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = warnaTeks;
+    g.beginPath(); g.arc(px(data.xuji), py(volume(data.xuji, data.P, data.L)), 4, 0, 6.2832); g.fill();
+  }
+
+  // titik maksimum
+  g.fillStyle = warnaMerah;
+  g.beginPath(); g.arc(px(data.xopt), py(data.vmaks), 5, 0, 6.2832); g.fill();
+  g.fillStyle = warnaTeks; g.textAlign = "left";
+  g.fillText("x = " + tampil(data.xopt) + ", V = " + tampil(data.vmaks, 1), px(data.xopt) + 8, py(data.vmaks) - 8);
+}
+
+// ---------- bandingkan dua kertas ----------
+var teksBanding = "";
+
+// hitung x optimal dan volume maksimum untuk satu kertas
+function cari(P, L) {
+  if (L > P) { var t = P; P = L; L = t; }
+  var jumlah = P + L, kali = P * L;
+  var a = 12, b = -4 * jumlah, c = kali;
+  var akar = Math.sqrt(b * b - 4 * a * c);
+  var x1 = (-b + akar) / (2 * a);
+  var x2 = (-b - akar) / (2 * a);
+  var batas = L / 2;
+  var x = (x2 > 0 && x2 < batas) ? x2 : x1;
+  return { P: P, L: L, b: b, c: c, x: x, v: volume(x, P, L), luas: kali };
+}
+
+function bandingkan() {
+  var u = [baca(el("bP1").value), baca(el("bL1").value), baca(el("bP2").value), baca(el("bL2").value)];
+  var pesan = el("pesanBanding");
+  pesan.textContent = "";
+  for (var i = 0; i < 4; i++) {
+    if (isNaN(u[i]) || u[i] <= 0) {
+      pesan.textContent = "Semua ukuran harus berupa angka lebih dari 0.";
+      return;
+    }
+  }
+  var k1 = cari(u[0], u[1]);
+  var k2 = cari(u[2], u[3]);
+
+  function kotak(k) {
+    return tampil(k.P - 2 * k.x, 1) + " × " + tampil(k.L - 2 * k.x, 1) + " × " + tampil(k.x, 1);
+  }
+  function persamaan(k) {
+    return "12x² − " + tampil(-k.b, 1) + "x + " + tampil(k.c, 1) + " = 0";
+  }
+
+  var baris = [
+    ["Ukuran kertas (cm)", tampil(k1.P, 1) + " × " + tampil(k1.L, 1), tampil(k2.P, 1) + " × " + tampil(k2.L, 1)],
+    ["Luas kertas (cm²)", tampil(k1.luas, 1), tampil(k2.luas, 1)],
+    ["V'(x) = 0", persamaan(k1), persamaan(k2)],
+    ["x optimal (cm)", tampil(k1.x), tampil(k2.x)],
+    ["Kotak p × l × t (cm)", kotak(k1), kotak(k2)],
+    ["Volume maksimum (cm³)", tampil(k1.v), tampil(k2.v)],
+    ["Volume ÷ luas kertas (cm)", tampil(k1.v / k1.luas, 3), tampil(k2.v / k2.luas, 3)]
+  ];
+
+  var html = "<tr><th></th><th>Kertas 1</th><th>Kertas 2</th></tr>";
+  var teks = "PERBANDINGAN DUA KERTAS\n";
+  for (var j = 0; j < baris.length; j++) {
+    html += "<tr><td style=\"text-align:left\">" + baris[j][0] + "</td><td>" + baris[j][1] + "</td><td>" + baris[j][2] + "</td></tr>";
+    teks += baris[j][0] + ": kertas 1 = " + baris[j][1] + " | kertas 2 = " + baris[j][2] + "\n";
+  }
+  el("tabelBanding").innerHTML = html;
+
+  // kesimpulan
+  var r = k2.L / k1.L;              // perbesaran sisi terpendek
+  var rv = k2.v / k1.v;             // perbandingan volume
+  var kes = "Volume maksimum kertas 2 adalah " + tampil(rv) + " kali kertas 1.";
+  var mirip = Math.abs(k1.P / k1.L - k2.P / k2.L) < 0.01;
+  if (mirip) {
+    kes += " Bentuk kedua kertas sebangun: sisinya " + tampil(r, 3) + " kali, x optimalnya " + tampil(k2.x / k1.x, 3) + " kali, dan volumenya " + tampil(r * r * r) + " kali (perbesaran dipangkatkan 3), karena panjang, lebar, dan tinggi kotak sama-sama membesar " + tampil(r, 3) + " kali.";
+  } else {
+    kes += " Perbandingan panjang dan lebar kedua kertas berbeda, jadi volumenya tidak tepat sama dengan perbesaran sisi dipangkatkan 3.";
+  }
+  el("kesimpulan").textContent = kes;
+  teksBanding = teks + kes + "\n";
+}
+
+// ---------- unduh hasil ----------
+function susunTeks() {
+  var t = "HASIL KOTAK TANPA TUTUP VOLUME MAKSIMUM\n";
+  t += "Kertas: " + tampil(data.P, 1) + " cm × " + tampil(data.L, 1) + " cm\n\n";
+  t += "== Fungsi volume ==\n" + el("langkah1").textContent + "\n\n";
+  t += "== Turunan dan titik stasioner ==\n" + el("langkah2").textContent + "\n\n";
+  t += "== Memilih x ==\n" + el("langkah3").textContent + "\n\n";
+  t += "== Turunan kedua ==\n" + el("langkah4").textContent + "\n";
+  if (data.xuji !== null) {
+    t += "\n== Uji x pembanding ==\n" + el("hasilUji").innerText + "\n";
+  }
+  if (teksBanding) t += "\n" + teksBanding;
+  return t;
+}
+
+function unduh() {
+  var blob = new Blob([susunTeks()], { type: "text/plain;charset=utf-8" });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement("a");
+  link.href = url;
+  link.download = "hasil-kotak-maksimum.txt";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  el("pesanUnduh").textContent = "File sudah diunduh.";
+}
+
+// tekan Enter di kolom input = klik tombol
+el("inP").onkeydown = el("inL").onkeydown = function (e) { if (e.key === "Enter") hitung(); };
+el("inX").onkeydown = function (e) { if (e.key === "Enter") uji(); };
+
+hitung();
+bandingkan();
+</script>
+</body>
+</html>
